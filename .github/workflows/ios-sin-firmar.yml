@@ -1,0 +1,69 @@
+# Para dejar en .github/workflows/ del fork público de visionclaude-glasses.
+# Compila la app de iPhone en un Mac de GitHub (sin firmar) y la deja como .ipa descargable.
+# Público = minutos de macOS gratis; en un repo privado cuestan 0,062 $/min.
+name: Compilar iPhone (sin firmar)
+
+on:
+  workflow_dispatch:
+    inputs:
+      team_id:
+        description: "Team ID de Apple con el que se firmará después (10 caracteres). Vacío la primera vez."
+        required: false
+        default: ""
+      bundle_id:
+        description: "Bundle ID de la app"
+        required: true
+        default: "com.mosaicolab.gafasclaude"
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Elegir Xcode 26.4
+        run: |
+          if [ -d /Applications/Xcode_26.4.app ]; then sudo xcode-select -s /Applications/Xcode_26.4.app; fi
+          xcodebuild -version
+
+      - name: Generar proyecto de Xcode
+        env:
+          TEAM_ID: ${{ inputs.team_id }}
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd ClaudeVision/ios
+          {
+            echo "DEVELOPMENT_TEAM = $TEAM_ID"
+            echo "PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID"
+          } > Config/Local.xcconfig
+          xcodegen generate
+
+      - name: Compilar sin firmar
+        run: |
+          cd ClaudeVision/ios
+          xcodebuild -project ClaudeVision.xcodeproj -scheme ClaudeVision \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empaquetar .ipa
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/ClaudeVision.app"
+          test -d "$APP"
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundleIdentifier|MetaAppID|TeamID'
+          mkdir -p "$RUNNER_TEMP/p/Payload" out
+          cp -R "$APP" "$RUNNER_TEMP/p/Payload/"
+          (cd "$RUNNER_TEMP/p" && zip -qry "$GITHUB_WORKSPACE/out/ClaudeVision-sin-firmar.ipa" Payload)
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeVision-sin-firmar-ipa
+          path: out/ClaudeVision-sin-firmar.ipa
+          retention-days: 14
