@@ -5,6 +5,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $channel = Join-Path $repo 'ClaudeVision\channel'
 $session = Join-Path $repo 'session'
 
+# El instalador oficial deja claude.exe en esta carpeta y no siempre la añade al PATH.
+$env:Path += ";$env:USERPROFILE\.local\bin"
 foreach ($tool in 'bun', 'claude') {
   if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
     throw "Falta '$tool'. Bun: https://bun.sh  ·  Claude Code: https://claude.com/claude-code"
